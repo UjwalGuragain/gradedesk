@@ -9,3 +9,28 @@ obj/
 
 # OS-generated files
 .DS_Store
+.idea/
+.vscode/
+*.WebView2/
+TestResults/
+*.trx
+artifacts/
+publish/
+*.pubxml*
+*.db
+*.db3
+*.sqlite
+*.sqlite3
+*-wal
+*-shm
+*-journal
+*.log
+logs/
+.env
+.env.*
+secrets*.json
+*.pfx
+*.key
+*.pem
+*.p12
+*.local.json

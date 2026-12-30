@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="gradedesk.csproj" />
+  <Project Path="GradeDesk.Core/GradeDesk.Core.csproj" />
+  <Project Path="GradeDesk.Tests/GradeDesk.Tests.csproj" />
+</Solution>
