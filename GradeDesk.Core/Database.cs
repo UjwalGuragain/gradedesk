@@ -62,6 +62,33 @@ public sealed class Database
             WeightBp INTEGER NOT NULL CHECK(WeightBp BETWEEN 1 AND 10000),
             UNIQUE(SubjectId,Name)
         ) STRICT
+        """,
+        """
+        CREATE TRIGGER NewDraft BEFORE INSERT ON Subject WHEN NEW.IsFinalised=1
+        BEGIN
+            SELECT RAISE(ABORT,'New subjects must be drafts');
+        END
+        """,
+        """
+        CREATE TRIGGER ExactTotal BEFORE UPDATE OF IsFinalised ON Subject
+        WHEN NEW.IsFinalised=1 AND (SELECT total(WeightBp) FROM Assessment WHERE SubjectId=NEW.SubjectId)<>10000
+        BEGIN
+            SELECT RAISE(ABORT,'Final subjects require exactly 100%');
+        END
+        """,
+        """
+        CREATE TRIGGER CheckAllocation AFTER INSERT ON Assessment
+        WHEN (SELECT sum(WeightBp) FROM Assessment WHERE SubjectId=NEW.SubjectId)>10000
+        BEGIN
+            SELECT RAISE(ABORT,'Allocation exceeds 100%');
+        END
+        """,
+        """
+        CREATE TRIGGER CheckReallocation AFTER UPDATE ON Assessment
+        WHEN (SELECT sum(WeightBp) FROM Assessment WHERE SubjectId=NEW.SubjectId)>10000
+        BEGIN
+            SELECT RAISE(ABORT,'Allocation exceeds 100%');
+        END
         """
     ];
 

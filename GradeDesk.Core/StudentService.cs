@@ -1,5 +1,4 @@
 using Dapper;
-using Microsoft.Data.Sqlite;
 using System.Net.Mail;
 
 namespace GradeDesk.Core;
