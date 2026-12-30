@@ -1,0 +1,148 @@
+@page "/subjects/{Id:int}"
+@inherits DeskPage
+@inject SubjectService Catalog
+
+<a href="/subjects">← Subjects</a>
+@if (subject == null)
+{
+    <Feedback Error="@Error" />
+}
+else
+{
+    <div class="heading">
+        <h1>@subject.Code · @subject.Name</h1>
+        <StateBadge Item="subject" />
+    </div>
+    <section class="panel">
+        <div class="heading">
+            <h2>@Weight.Format(subject.Allocated)% assigned</h2>
+            <strong>@Weight.Format(subject.Remaining)% remaining</strong>
+        </div>
+        <progress max="10000" value="@subject.Allocated" aria-label="Assigned weight"></progress>
+        <div class="heading">
+            <span>@(subject.IsFinalised ? "Editing this plan returns it to draft." : "Finalise when exactly 100% is assigned.")</span>
+            @if (!subject.IsFinalised)
+            {
+                <button disabled="@(!subject.CanFinalise || editing || pending != null)" @onclick="Finalise">Finalise subject</button>
+            }
+        </div>
+    </section>
+    <div class="heading">
+        <h2>Assessment components</h2>
+        <button disabled="@editing" @onclick="() => Edit(null)">+ Add component</button>
+    </div>
+    @if (editing)
+    {
+        <form class="panel" @onsubmit="Save" @onsubmit:preventDefault>
+            <h2>@(editingId == 0 ? "Add component" : "Edit component")</h2>
+            <div class="filters">
+                <label>Component name
+                    <input list="presets" placeholder="Choose or type a name" @bind="name" />
+                    <datalist id="presets">
+                        <option value="Coursework"></option>
+                        <option value="Practical exam"></option>
+                        <option value="Group coursework"></option>
+                        <option value="Unseen exam"></option>
+                    </datalist>
+                </label>
+                <label>Maximum mark<input inputmode="numeric" @bind="maximum" /></label>
+                <label>Weight (%)<input inputmode="decimal" placeholder="e.g. 33.33" @bind="percent" /></label>
+            </div>
+            <div class="actions">
+                <button type="submit">Save component</button>
+                <button type="button" class="secondary" @onclick="Cancel">Cancel</button>
+            </div>
+        </form>
+    }
+    @if (pending != null)
+    {
+        <section class="confirm">
+            <h2>Remove @pending.Name?</h2>
+            <p>The subject will be saved as a draft.</p>
+            <div class="actions">
+                <button class="danger" @onclick="Remove">Confirm removal</button>
+                <button class="secondary" @onclick="Cancel">Cancel</button>
+            </div>
+        </section>
+    }
+    <Feedback Error="@Error" Notice="@Notice" />
+    <section class="panel">
+        @if (rows.Count == 0)
+        {
+            <p class="empty">No components yet. Add an assessment and assign its percentage.</p>
+        }
+        else
+        {
+            <div class="scroll">
+                <table>
+                    <thead><tr><th>Component</th><th>Maximum mark</th><th>Weight</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        @foreach (var component in rows)
+                        {
+                            <tr>
+                                <td>@component.Name</td><td>@component.MaxMark</td><td>@Weight.Format(component.WeightBp)%</td>
+                                <td><div class="actions">
+                                    <button class="link" @onclick="() => Edit(component)">Edit</button>
+                                    <button class="link danger" @onclick="() => RequestRemoval(component)">Remove</button>
+                                </div></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Subject? subject;
+    private List<Assessment> rows = [];
+    private Assessment? pending;
+    private bool editing;
+    private int editingId;
+    private string name = "", maximum = "", percent = "";
+
+    protected override void OnParametersSet()
+    {
+        subject = null;
+        Run(Load);
+    }
+
+    private void Load()
+    {
+        subject = Catalog.Get(Id);
+        rows = Catalog.Components(Id);
+        Cancel();
+    }
+
+    private void Cancel() { editing = false; pending = null; Error = Notice = null; }
+    private void RequestRemoval(Assessment item) { Cancel(); pending = item; }
+    private void Edit(Assessment? item)
+    {
+        Cancel();
+        editing = true;
+        editingId = item?.AssessmentId ?? 0;
+        name = item?.Name ?? "";
+        maximum = item?.MaxMark.ToString() ?? "";
+        percent = item == null ? "" : Weight.Format(item.WeightBp);
+    }
+
+    private void Save() => Run(() =>
+    {
+        Catalog.SaveComponent(Id,editingId,name,maximum,percent);
+        Load();
+    }, "Component saved. Subject is a draft.");
+
+    private void Remove() => Run(() =>
+    {
+        Catalog.RemoveComponent(Id,pending!.AssessmentId);
+        Load();
+    }, "Component removed. Subject is a draft.");
+
+    private void Finalise() => Run(() =>
+    {
+        Catalog.Finalise(Id);
+        Load();
+    }, "Subject finalised.");
+}

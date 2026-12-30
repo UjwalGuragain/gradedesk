@@ -1,0 +1,37 @@
+@page "/account"
+@inherits DeskPage
+@inject AccountService Account
+
+<p class="eyebrow">Teacher workspace</p>
+<h1>Account security</h1>
+<div class="split">
+    <section class="panel">
+        <h2>Change password</h2>
+        <form @onsubmit="Change" @onsubmit:preventDefault autocomplete="off">
+            <label>Current password<input type="password" @bind="current" @bind:event="oninput" /></label>
+            <label>New password<input type="password" @bind="password" @bind:event="oninput" /></label>
+            <small>@AccountService.Policy</small>
+            <label>Confirm new password<input type="password" @bind="confirm" @bind:event="oninput" /></label>
+            <Feedback Error="@Error" Notice="@Notice" />
+            <button type="submit">Update password</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h2>@Account.Username</h2>
+        <h3>Account recovery</h3>
+        <p>Sign out and choose <strong>Forgot password?</strong> to reset with your username and one-time code. Each reset issues a replacement.</p>
+        <h3>Local database</h3>
+        <code>@path</code>
+        <p>Sign-in does not encrypt this file. Protect your Windows account and your backups.</p>
+    </section>
+</div>
+
+@code {
+    private string current = "", password = "", confirm = "", path = "";
+    protected override void OnInitialized() => Run(() => path = Account.DatabasePath());
+    private void Change() => Run(() =>
+    {
+        Account.ChangePassword(current,password,confirm);
+        current = password = confirm = "";
+    }, "Password updated. Your recovery code is unchanged.");
+}

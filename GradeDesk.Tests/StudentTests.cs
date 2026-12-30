@@ -48,6 +48,19 @@ public class StudentTests : Fixture
     }
 
     [Fact]
+    public void DatabaseChecksStatusSemesterAndNormalisedNumber()
+    {
+        students.Save(Example());
+        using var db = Db.Open();
+        Assert.Throws<SqliteException>(() => db.Execute("UPDATE Student SET IsActive=2"));
+        Assert.Throws<SqliteException>(() => db.Execute("UPDATE Student SET Semester=0"));
+        Assert.Throws<SqliteException>(() => db.Execute("UPDATE Student SET StudentNumber=' s-101 '"));
+        Assert.Throws<SqliteException>(() => db.Execute("UPDATE Student SET StudentNumber='s-101'"));
+        Assert.Throws<DeskException>(() => StudentService.ParseSemester("1.5"));
+        Assert.Equal(2, StudentService.ParseSemester(" 2 "));
+    }
+
+    [Fact]
     public void RejectsInvalidDataAndUnauthorisedAccess()
     {
         var row = Example();

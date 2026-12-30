@@ -1,0 +1,99 @@
+@inherits DeskPage
+@inject AccountService Account
+
+<header><div class="bar"><Brand /><span>Teacher workspace</span></div></header>
+<main class="auth">
+    <section class="panel">
+        @if (code != null)
+        {
+            <p class="eyebrow">@(mode == Mode.Setup ? "Account created" : "Password reset")</p>
+            <h1>Save your recovery code</h1>
+            <p>Store it offline in a safe place. It appears once and replaces any previous code.</p>
+            <code class="secret">@(code)</code>
+            <p>Without your password or this code, you cannot recover access in GradeDesk.</p>
+            <button @onclick="() => Switch(Mode.Login)">I saved it · Sign in</button>
+        }
+        else
+        {
+            <p class="eyebrow">Local account</p>
+            <h1>@Heading</h1>
+            @if (mode == Mode.Setup)
+            {
+                <p>Create the single teacher account for this device.</p>
+            }
+            @if (mode == Mode.Unlock)
+            {
+                <p>Enter the password for <strong>@Account.Username</strong> to continue.</p>
+            }
+            <form @key="mode" @onsubmit="Submit" @onsubmit:preventDefault autocomplete="off" novalidate>
+                @if (mode != Mode.Unlock)
+                {
+                    <label>Username<input @bind="username" @bind:event="oninput" autocapitalize="off" /></label>
+                }
+                @if (mode == Mode.Reset)
+                {
+                    <label>One-time recovery code<input type="password" @bind="recovery" @bind:event="oninput" /></label>
+                }
+                <label>@(NewPassword ? "New password" : "Password")
+                    <input type="password" autocomplete="off" @bind="password" @bind:event="oninput" />
+                </label>
+                @if (NewPassword)
+                {
+                    <small>@AccountService.Policy</small>
+                    <label>Confirm password<input type="password" autocomplete="off" @bind="confirm" @bind:event="oninput" /></label>
+                }
+                <Feedback Error="@Error" />
+                <button type="submit">@Heading</button>
+            </form>
+            @if (mode == Mode.Login)
+            {
+                <button class="link" @onclick="() => Switch(Mode.Reset)">Forgot password?</button>
+            }
+            else if (mode == Mode.Reset)
+            {
+                <button class="link" @onclick="() => Switch(Mode.Login)">Return to sign in</button>
+            }
+            else if (mode == Mode.Unlock)
+            {
+                <button class="link" @onclick="Account.Logout">Sign out</button>
+            }
+        }
+    </section>
+    <p class="caption">Stored on this device. App sign-in does not encrypt the SQLite file.</p>
+</main>
+
+@code {
+    [Parameter] public bool FirstRun { get; set; }
+    private enum Mode { Setup, Login, Reset, Unlock }
+    private Mode mode;
+    private string username = "", password = "", confirm = "", recovery = "";
+    private string? code;
+    private bool NewPassword => mode is Mode.Setup or Mode.Reset;
+    private string Heading => mode switch
+    {
+        Mode.Setup => "Create teacher account", Mode.Reset => "Reset password",
+        Mode.Unlock => "Unlock GradeDesk", _ => "Sign in"
+    };
+
+    protected override void OnInitialized() =>
+        mode = FirstRun ? Mode.Setup : Account.State == Access.Locked ? Mode.Unlock : Mode.Login;
+
+    private void Switch(Mode next)
+    {
+        mode = next;
+        code = Error = null;
+        password = confirm = recovery = "";
+    }
+
+    private void Submit() => Run(() =>
+    {
+        switch (mode)
+        {
+            case Mode.Setup: code = Account.Setup(username,password,confirm); break;
+            case Mode.Reset: code = Account.Reset(username,recovery,password,confirm); break;
+            case Mode.Unlock: Account.Unlock(password); break;
+            default: Account.SignIn(username,password); break;
+        }
+        password = confirm = recovery = "";
+    });
+}

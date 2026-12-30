@@ -18,6 +18,10 @@ public sealed class Student
 
 public sealed class StudentService(Database database, AccountService account)
 {
+    public static int ParseSemester(string text) =>
+        int.TryParse(text.Trim(), out int number) && number > 0 ? number :
+            throw new DeskException("Semester must be a positive whole number.");
+
     public List<Student> Search(string search = "", string programme = "", bool? active = true)
     {
         account.RequireAccess();

@@ -1,0 +1,185 @@
+@page "/students/new"
+@page "/students/{Id:int}"
+@inherits DeskPage
+@inject StudentService StudentsService
+@inject NavigationManager Navigation
+
+<a href="/students">← Students</a>
+<div class="heading">
+    <h1>@(Id == null ? "Add student" : editing ? "Edit profile" : "Student profile")</h1>
+    @if (row != null && Id != null)
+    {
+        <span class="badge @(row.IsActive ? "good" : "")">@(row.IsActive ? "Active" : "Inactive")</span>
+    }
+</div>
+@if (row != null)
+{
+    <div class="profile">
+        <section class="panel picture">
+            @if (preview != null)
+            {
+                <img src="@preview" alt="Student profile" />
+            }
+            else
+            {
+                <div class="avatar" aria-label="No photo">
+                    <svg viewBox="0 0 80 80" width="90" aria-hidden="true"><circle cx="40" cy="25" r="14"/><path d="M12 70a28 28 0 0 1 56 0"/></svg>
+                </div>
+            }
+            @if (editing)
+            {
+                <button class="secondary" disabled="@picking" @onclick="Pick">@(preview == null ? "Choose photo" : "Replace photo")</button>
+                @if (preview != null)
+                {
+                    <button class="link" disabled="@picking" @onclick="() => SetPhoto(null)">Remove photo</button>
+                }
+                <small>@PhotoValidator.Limits</small>
+            }
+        </section>
+        <section class="panel">
+            @if (editing)
+            {
+                <form @onsubmit="Save" @onsubmit:preventDefault novalidate>
+                    <div class="fields">
+                        <label>Student number<input @bind="row.StudentNumber" /></label>
+                        <label>Full name<input @bind="row.FullName" /></label>
+                        <label>Programme<input @bind="row.Programme" /></label>
+                        <label>Semester<input inputmode="numeric" @bind="semester" /></label>
+                        <label>Class<input @bind="row.ClassName" /></label>
+                        <label>Email (optional)<input type="email" @bind="row.Email" /></label>
+                    </div>
+                    <Feedback Error="@Error" />
+                    <div class="actions">
+                        <button type="submit" disabled="@picking">Save student</button>
+                        <button type="button" class="secondary" @onclick="Cancel">Cancel</button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <h2>@row.FullName</h2>
+                <dl>
+                    <dt>Student number</dt><dd>@row.StudentNumber</dd>
+                    <dt>Programme</dt><dd>@row.Programme</dd>
+                    <dt>Semester</dt><dd>@row.Semester</dd>
+                    <dt>Class</dt><dd>@row.ClassName</dd>
+                    <dt>Email</dt><dd>@(row.Email ?? "Not provided")</dd>
+                </dl>
+                <Feedback Error="@Error" Notice="@Notice" />
+                @if (confirm)
+                {
+                    <div class="confirm">
+                        <p>Deactivate @row.FullName? The profile stays available under Inactive and can be restored.</p>
+                        <div class="actions">
+                            <button class="danger" @onclick="() => ChangeStatus(false)">Confirm deactivation</button>
+                            <button class="secondary" @onclick="() => confirm = false">Cancel</button>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="actions">
+                        <button @onclick="Edit">Edit profile</button>
+                        @if (row.IsActive)
+                        {
+                            <button class="secondary" @onclick="() => confirm = true">Deactivate</button>
+                        }
+                        else
+                        {
+                            <button class="secondary" @onclick="() => ChangeStatus(true)">Restore</button>
+                        }
+                    </div>
+                }
+            }
+        </section>
+    </div>
+}
+else
+{
+    <Feedback Error="@Error" />
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    private Student? row;
+    private bool editing, confirm, picking, created;
+    private string semester = "";
+    private string? preview;
+
+    protected override void OnParametersSet() => LoadProfile();
+
+    private void LoadProfile()
+    {
+        row = null;
+        Run(() =>
+        {
+            row = Id == null ? new Student() : StudentsService.Get(Id.Value);
+            SetPhoto(row.Photo);
+            semester = row.Semester.ToString();
+            editing = Id == null;
+            confirm = false;
+        }, created ? "Student added." : null);
+        created = false;
+    }
+
+    private void Edit() { editing = true; Error = Notice = null; }
+    private void Cancel()
+    {
+        if (Id == null) Navigation.NavigateTo("/students");
+        else LoadProfile();
+    }
+
+    private void Save() => Run(() =>
+    {
+        row!.Semester = StudentService.ParseSemester(semester);
+        int id = StudentsService.Save(row);
+        if (Id == null)
+        {
+            created = true;
+            Navigation.NavigateTo($"/students/{id}", replace: true);
+        }
+        else
+        {
+            row = StudentsService.Get(id);
+            editing = false;
+        }
+    }, "Student saved.");
+
+    private void ChangeStatus(bool active) => Run(() =>
+    {
+        StudentsService.SetActive(row!.StudentId, active);
+        row.IsActive = active;
+        confirm = false;
+    }, active ? "Student restored." : "Student deactivated.");
+
+    private void SetPhoto(byte[]? bytes)
+    {
+        row!.Photo = bytes;
+        preview = bytes is { Length: > 0 }
+            ? $"data:image/{(bytes[0] == 137 ? "png" : "jpeg")};base64,{Convert.ToBase64String(bytes)}" : null;
+    }
+
+    private async Task Pick()
+    {
+        picking = true;
+        Error = null;
+        try
+        {
+            var file = await FilePicker.Default.PickAsync(new PickOptions
+            {
+                PickerTitle = "Choose a student photo",
+                FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+                {
+                    [DevicePlatform.WinUI] = new[] { ".png", ".jpg", ".jpeg" }
+                })
+            });
+            if (file == null) return;
+            await using var stream = await file.OpenReadAsync();
+            SetPhoto(await PhotoValidator.ReadAsync(stream));
+        }
+        catch (OperationCanceledException) { }
+        catch (DeskException ex) { Error = ex.Message; }
+        catch (Exception) { Error = "Cannot read this picture. Check file permissions and choose another PNG or JPEG."; }
+        finally { picking = false; }
+    }
+}

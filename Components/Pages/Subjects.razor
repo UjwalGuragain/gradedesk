@@ -1,0 +1,94 @@
+@page "/subjects"
+@inherits DeskPage
+@inject SubjectService Catalog
+
+<p class="eyebrow">Assessment planning</p>
+<div class="heading">
+    <h1>Subjects</h1>
+    <button @onclick="() => Edit(new Subject())">+ Add subject</button>
+</div>
+@if (draft != null)
+{
+    <section class="panel">
+        <h2>@(draft.SubjectId == 0 ? "Add subject" : "Edit subject")</h2>
+        @if (draft.IsFinalised) { <p>Saving reopens this subject as a draft.</p> }
+        <form @onsubmit="Save" @onsubmit:preventDefault>
+            <div class="fields">
+                <label>Subject code<input @bind="draft.Code" /></label>
+                <label>Subject name<input @bind="draft.Name" /></label>
+            </div>
+            <div class="actions">
+                <button type="submit">Save subject</button>
+                <button type="button" class="secondary" @onclick="Cancel">Cancel</button>
+            </div>
+        </form>
+    </section>
+}
+@if (pending != null)
+{
+    <section class="confirm">
+        <h2>Remove @pending.Code · @pending.Name?</h2>
+        <p>This permanently deletes the subject and all its assessment components. You cannot undo this.</p>
+        <div class="actions">
+            <button class="danger" @onclick="Remove">Confirm removal</button>
+            <button class="secondary" @onclick="Cancel">Cancel</button>
+        </div>
+    </section>
+}
+<Feedback Error="@Error" Notice="@Notice" />
+<section class="panel">
+    @if (rows.Count == 0)
+    {
+        <p class="empty">No subjects yet. Add a subject to start planning assessments.</p>
+    }
+    else
+    {
+        <div class="scroll">
+            <table>
+                <thead><tr><th>Code</th><th>Subject</th><th>Allocated</th><th>State</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var item in rows)
+                    {
+                        <tr>
+                            <td>@item.Code</td><td><a href="/subjects/@item.SubjectId">@item.Name</a></td>
+                            <td>@Weight.Format(item.Allocated)%</td>
+                            <td><StateBadge Item="item" /></td>
+                            <td>
+                                <div class="actions">
+                                    <a href="/subjects/@item.SubjectId">Open</a>
+                                    <button class="link" @onclick="() => Edit(item)">Edit</button>
+                                    <button class="link danger" @onclick="() => RequestRemoval(item)">Remove</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private List<Subject> rows = [];
+    private Subject? draft, pending;
+    protected override void OnInitialized() => Run(() => rows = Catalog.List());
+    private void Cancel() { draft = pending = null; Error = Notice = null; }
+    private void Edit(Subject subject)
+    {
+        Cancel();
+        Run(() => draft = subject.SubjectId == 0 ? subject : Catalog.Get(subject.SubjectId));
+    }
+    private void RequestRemoval(Subject subject) { Cancel(); pending = subject; }
+    private void Save() => Run(() =>
+    {
+        Catalog.Save(draft!);
+        draft = null;
+        rows = Catalog.List();
+    }, "Subject saved as a draft. Open it to manage assessments.");
+    private void Remove() => Run(() =>
+    {
+        Catalog.Remove(pending!.SubjectId);
+        pending = null;
+        rows = Catalog.List();
+    }, "Subject and its assessments removed.");
+}

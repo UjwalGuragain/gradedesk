@@ -110,6 +110,32 @@ public class SubjectTests : Fixture
     }
 
     [Fact]
+    public async Task CompetingWritersCannotBothAllocateSixtyPercent()
+    {
+        var other = new Database(FileName);
+        other.Initialise();
+        var otherAccount = new AccountService(other, Clock);
+        otherAccount.SignIn("Tutor",Password);
+        var second = new SubjectService(other,otherAccount);
+        using var start = new ManualResetEventSlim();
+        Task<bool> Attempt(SubjectService service, string name) => Task.Run(() =>
+        {
+            start.Wait();
+            try
+            {
+                service.SaveComponent(id,0,name,"100","60");
+                return true;
+            }
+            catch (DeskException ex) when (ex.Message.Contains("exceed")) { return false; }
+        });
+        var attempts = new[] { Attempt(subjects,"Coursework"), Attempt(second,"Exam") };
+        start.Set();
+        Assert.Single(await Task.WhenAll(attempts), result => result);
+        Assert.Equal(6000,subjects.Get(id).Allocated);
+        Assert.Single(subjects.Components(id));
+    }
+
+    [Fact]
     public void ProtectedOperationsRequireSignIn()
     {
         Account.Lock();

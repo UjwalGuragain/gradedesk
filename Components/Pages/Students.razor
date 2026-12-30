@@ -1,0 +1,67 @@
+@page "/"
+@page "/students"
+@inherits DeskPage
+@inject StudentService DirectoryService
+
+<p class="eyebrow">Student records</p>
+<div class="heading">
+    <h1>Students</h1>
+    <a class="button" href="/students/new">+ Add student</a>
+</div>
+<section class="panel">
+    <div class="filters">
+        <label>Search students
+            <input type="search" placeholder="Name or student number" @bind="term" @bind:event="oninput" @bind:after="Search" />
+        </label>
+        <label>Programme
+            <select @bind="programme" @bind:after="Search">
+                <option value="">All programmes</option>
+                @foreach (var item in programmes) { <option value="@item">@item</option> }
+            </select>
+        </label>
+        <label>Status
+            <select @bind="status" @bind:after="Search">
+                <option>Active</option><option>Inactive</option><option>All</option>
+            </select>
+        </label>
+    </div>
+    <Feedback Error="@Error" />
+    @if (rows.Count == 0)
+    {
+        <p class="empty">@(programmes.Count == 0 ? "Your directory is empty. Add your first student to begin." : "No matching students. Try another search or status.")</p>
+    }
+    else
+    {
+        <div class="scroll">
+            <table>
+                <thead><tr><th>Student</th><th>Programme</th><th>Semester</th><th>Class</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var row in rows)
+                    {
+                        <tr>
+                            <td><a href="/students/@row.StudentId">@row.FullName</a><small>@row.StudentNumber</small></td>
+                            <td>@row.Programme</td><td>@row.Semester</td><td>@row.ClassName</td>
+                            <td><span class="badge @(row.IsActive ? "good" : "")">@(row.IsActive ? "Active" : "Inactive")</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <small>@rows.Count @(rows.Count == 1 ? "student" : "students")</small>
+    }
+</section>
+
+@code {
+    private string term = "", programme = "", status = "Active";
+    private List<Student> rows = [];
+    private List<string> programmes = [];
+
+    protected override void OnInitialized()
+    {
+        Run(() => programmes = DirectoryService.Programmes());
+        if (Error == null) Search();
+    }
+
+    private void Search() => Run(() => rows = DirectoryService.Search(term, programme,
+        status == "All" ? null : status == "Active"));
+}

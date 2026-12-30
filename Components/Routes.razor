@@ -1,6 +1,61 @@
-﻿<Router AppAssembly="typeof(MauiProgram).Assembly" NotFoundPage="typeof(Pages.NotFound)">
-    <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
-        <FocusOnNavigate RouteData="routeData" Selector="h1" />
-    </Found>
-</Router>
+@implements IDisposable
+@inject Database Database
+@inject AccountService Account
+@inject NavigationManager Navigation
+
+@if (startupError != null)
+{
+    <main class="auth">
+        <section class="panel">
+            <h1>GradeDesk could not start</h1>
+            <p role="alert">@startupError</p>
+            <p>Check access to your app data folder, disk space and any other GradeDesk windows. Keep your database file and backup.</p>
+            <button @onclick="Start">Retry</button>
+        </section>
+    </main>
+}
+else if (Account.State != Access.SignedIn)
+{
+    <SignIn @key="Account.State" FirstRun="@firstRun" />
+}
+else
+{
+    <Router AppAssembly="typeof(MauiProgram).Assembly" NotFoundPage="typeof(NotFound)">
+        <Found Context="routeData">
+            <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
+            <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        </Found>
+    </Router>
+}
+
+@code {
+    private string? startupError;
+    private bool firstRun;
+
+    protected override void OnInitialized()
+    {
+        Account.Changed += SessionChanged;
+        Start();
+    }
+
+    private void Start()
+    {
+        try
+        {
+            Database.Initialise();
+            firstRun = !Account.HasTeacher();
+            startupError = null;
+        }
+        catch (DeskException ex) { startupError = ex.Message; }
+        catch (Exception ex) { startupError = $"Cannot open or verify GradeDesk.db. {ex.Message}"; }
+    }
+
+    private void SessionChanged()
+    {
+        firstRun = false;
+        StateHasChanged();
+        Navigation.NavigateTo(Account.State == Access.SignedIn ? "/students" : "/", replace: true);
+    }
+
+    public void Dispose() => Account.Changed -= SessionChanged;
+}
